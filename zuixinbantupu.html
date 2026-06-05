@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>迈克尔逊干涉仪测量激光波长 - 知识图谱（色彩统一版）</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        :root {
+            --bg: #f5f6f8;
+            --panel-bg: #ffffff;
+            --border: #dee2e6;
+            --text: #2c3e50;
+            --text-secondary: #6c757d;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            height: 100vh; width: 100vw; overflow: hidden; display: flex;
+            user-select: none;
+        }
+        #main-chart { flex: 1; height: 100vh; background: #fff; cursor: grab; }
+        #main-chart:active { cursor: grabbing; }
+        #info-panel {
+            width: 400px; height: 100vh; background: #fff;
+            border-left: 1px solid #dee2e6; display: flex; flex-direction: column;
+            z-index: 10; overflow-y: auto; box-shadow: -2px 0 8px rgba(0,0,0,0.04);
+            transition: transform 0.35s;
+        }
+        #info-panel.hidden { transform: translateX(100%); position: absolute; right: 0; }
+        #panel-header {
+            padding: 20px 24px 16px; border-bottom: 1px solid #dee2e6;
+            position: sticky; top: 0; background: #fff; z-index: 2;
+        }
+        #panel-header h2 { color: #1e293b; font-size: 1.3rem; font-weight: 700; margin-bottom: 4px; }
+        #panel-header .subtitle { color: #6c757d; font-size: 0.9rem; }
+        #panel-body { padding: 20px 24px; flex: 1; }
+        .section { margin-bottom: 20px; }
+        .section-label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: #6c757d; margin-bottom: 8px; font-weight: 600; }
+        .tag-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+        .tag {
+            padding: 6px 14px; border-radius: 20px; font-size: 0.85rem; font-weight: 500;
+            cursor: pointer; transition: all 0.2s; border: 1px solid transparent;
+            background: #f1f3f5; color: #495057;
+        }
+        .tag-difficulty { background: #fff5f5; color: #c92a2a; border-color: #ffc9c9; }
+        .tag-key { background: #fff9db; color: #e67700; border-color: #ffe8a1; }
+        .tag-formula { background: #e7f5ff; color: #1971c2; border-color: #a5d8ff; font-family: 'Consolas', monospace; }
+        .tag-science { background: #f8f0ff; color: #6741d9; border-color: #d0bfff; }
+        .desc-text { color: #2c3e50; font-size: 0.95rem; line-height: 1.8; }
+        .desc-text strong { color: #1e293b; }
+        #panel-footer {
+            padding: 16px 24px; border-top: 1px solid #dee2e6;
+            position: sticky; bottom: 0; background: #fff; font-size: 0.8rem; color: #6c757d;
+        }
+        .legend-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+        .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+        #toggle-btn {
+            position: absolute; top: 20px; right: 420px; z-index: 20;
+            width: 40px; height: 40px; border-radius: 50%; background: #fff;
+            border: 1px solid #dee2e6; color: #495057; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.35s; box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+            font-size: 1.2rem;
+        }
+        #toggle-btn.shifted { right: 20px; }
+        #toggle-btn:hover { background: #f8f9fa; border-color: #1971c2; }
+        @media (max-width: 768px) {
+            #info-panel { width: 100vw; position: absolute; right: 0; }
+            #info-panel.hidden { transform: translateX(100%); }
+            #toggle-btn { right: 20px; top: 16px; }
+            #toggle-btn.shifted { right: 20px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="main-chart"></div>
+    <button id="toggle-btn" title="显示/隐藏详情面板" class="shifted">☰</button>
+
+    <div id="info-panel" class="hidden">
+        <div id="panel-header">
+            <h2>📖 知识详情</h2>
+            <div class="subtitle">点击图谱节点查看详细信息</div>
+        </div>
+        <div id="panel-body">
+            <div class="section">
+                <div class="section-label">🏷️ 节点标签</div>
+                <div class="tag-row" id="tag-container">
+                    <span class="tag tag-difficulty">难点</span>
+                    <span class="tag tag-key">重点</span>
+                    <span class="tag tag-formula">核心公式</span>
+                    <span class="tag tag-science">课程思政</span>
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-label">📝 详细说明</div>
+                <div class="desc-text" id="desc-content">
+                    <strong>点击任意节点</strong>以查看其详细知识内容。<br><br>
+                    🟡 <strong>金色边框</strong> = 重点<br>
+                    🔴 <strong>红色边框</strong> = 难点<br>
+                    🟣 <strong>紫色节点</strong> = 课程思政<br>
+                    🟠 <strong>橙色节点</strong> = 应用拓展
+                </div>
+            </div>
+        </div>
+        <div id="panel-footer">
+            <div class="legend-row"><span class="legend-dot" style="background:#e6a700;"></span> 重点（实验操作）</div>
+            <div class="legend-row"><span class="legend-dot" style="background:#e03131;"></span> 难点（理论原理）</div>
+            <div class="legend-row"><span class="legend-dot" style="background:#7950f2;"></span> 课程思政</div>
+            <div style="margin-top:10px;">💡 拖拽平移 · 滚轮缩放 · 点击展开/折叠</div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            const chartDom = document.getElementById('main-chart');
+            const toggleBtn = document.getElementById('toggle-btn');
+            const infoPanel = document.getElementById('info-panel');
+            const descContent = document.getElementById('desc-content');
+            const tagContainer = document.getElementById('tag-container');
+
+            let panelVisible = false;
+            toggleBtn.addEventListener('click', () => {
+                panelVisible = !panelVisible;
+                if (panelVisible) {
+                    infoPanel.classList.remove('hidden');
+                    toggleBtn.classList.remove('shifted');
+                    toggleBtn.textContent = '✕';
+                } else {
+                    infoPanel.classList.add('hidden');
+                    toggleBtn.classList.add('shifted');
+                    toggleBtn.textContent = '☰';
+                }
+                setTimeout(() => myChart.resize(), 400);
+            });
+
+            // 知识图谱数据 - 二级节点颜色与一级节点一致
+            const data = {
+                name: '迈克尔逊干涉仪\n测量激光波长',
+                id: 'root',
+                symbolSize: 38,
+                itemStyle: {
+                    color: '#e7f5ff',
+                    borderColor: '#1971c2',
+                    borderWidth: 3,
+                },
+                label: { color: '#1e293b', fontSize: 20, fontWeight: 'bold' },
+                detail: {
+                    tags: ['核心实验', 'λ=2Δd/Δk'],
+                    desc: '<strong>迈克尔逊干涉仪测量激光波长</strong>是经典光学实验。通过等倾干涉条纹变化数Δk与动镜位移Δd，利用公式 λ=2Δd/Δk 计算激光波长（He-Ne激光标准值632.8nm）。',
+                },
+                children: [
+                    {
+                        name: '理论原理',
+                        id: 'theory',
+                        symbolSize: 30,
+                        itemStyle: {
+                            color: '#fff5f5',
+                            borderColor: '#e03131',
+                            borderWidth: 3,
+                        },
+                        label: { color: '#c92a2a', fontSize: 18, fontWeight: 'bold' },
+                        detail: {
+                            tags: ['难点', '等效空气膜'],
+                            desc: '<strong>理论原理</strong>是本实验的<strong>难点</strong>。<br><br>🔑 M2经分光板所成的虚像M2′与M1构成“等效空气膜”，光程差δ=2d（正入射）。<br>📐 波长公式：λ=2Δd/Δk<br>🔵 等倾干涉：M1∥M2′，同心圆环（本实验）<br>🟢 等厚干涉：有小夹角，平行直条纹（拓展）<br>💡 口诀：膜厚↑→环外吐；膜厚↓→环内吞',
+                        },
+                        collapsed: false,
+                        children: [
+                            { name: '分振幅干涉', id: 't1', symbolSize: 16, itemStyle: { color: '#fff5f5', borderColor: '#e03131' }, label: { fontSize: 14, color: '#c92a2a' }, detail: { tags: ['基础概念'], desc: '迈克尔逊干涉仪属于<strong>分振幅双光束干涉</strong>，分光板将一束光分为两束相干光。' } },
+                            { name: '等效空气膜模型', id: 't2', symbolSize: 18, itemStyle: { color: '#fff5f5', borderColor: '#e03131', borderWidth: 2 }, label: { fontSize: 14, color: '#c92a2a' }, detail: { tags: ['核心思维'], desc: 'M2的虚像M2′与M1构成厚度为d的空气膜，两束反射光等效于从薄膜上下表面反射，光程差δ=2d。' } },
+                            { name: '等倾干涉', id: 't3', symbolSize: 16, itemStyle: { color: '#fff5f5', borderColor: '#e03131' }, label: { fontSize: 14, color: '#c92a2a' }, detail: { tags: ['干涉模式'], desc: 'M1与M2′平行时产生，条纹为同心圆环，中心级次最高。本实验测量波长即用此模式。' } },
+                            { name: '等厚干涉', id: 't4', symbolSize: 15, itemStyle: { color: '#fff5f5', borderColor: '#e03131' }, label: { fontSize: 14, color: '#c92a2a' }, detail: { tags: ['拓展'], desc: 'M1与M2′有微小夹角时产生平行直条纹，可用于检测光学表面平整度。' } },
+                            { name: 'δ=2d', id: 't5', symbolSize: 17, itemStyle: { color: '#fff5f5', borderColor: '#e03131', borderWidth: 1.8 }, label: { fontSize: 14, color: '#c92a2a' }, detail: { tags: ['核心公式'], desc: '正入射时光程差δ=2d，当δ=kλ时为明纹，δ=(2k+1)λ/2时为暗纹。' } },
+                        ],
+                    },
+                    {
+                        name: '仪器结构',
+                        id: 'structure',
+                        symbolSize: 28,
+                        itemStyle: { color: '#f0f9ff', borderColor: '#1971c2', borderWidth: 2.5 },
+                        label: { color: '#1971c2', fontSize: 18, fontWeight: 'bold' },
+                        detail: { tags: ['仪器认知'], desc: '<strong>仪器结构</strong>包括分光板G1、补偿板G2、固定镜M1、动镜M2、读数系统及扩束器。' },
+                        collapsed: false,
+                        children: [
+                            { name: '分光板G1', id: 's1', symbolSize: 16, itemStyle: { color: '#f0f9ff', borderColor: '#1971c2' }, label: { fontSize: 14, color: '#1971c2' }, detail: { tags: ['核心元件'], desc: '背面镀半透半反膜，45°放置，将入射光分为反射光和透射光。' } },
+                            { name: '补偿板G2', id: 's2', symbolSize: 17, itemStyle: { color: '#f0f9ff', borderColor: '#1971c2', borderWidth: 1.8 }, label: { fontSize: 14, color: '#1971c2' }, detail: { tags: ['关键元件'], desc: '与G1完全相同，补偿透射光多走的光程。激光可省略，白光必不可少。' } },
+                            { name: '固定镜M1', id: 's3', symbolSize: 15, itemStyle: { color: '#f0f9ff', borderColor: '#1971c2' }, label: { fontSize: 14, color: '#1971c2' }, detail: { tags: ['光学元件'], desc: '位置固定，背后有螺丝可微调倾角。' } },
+                            { name: '动镜M2', id: 's4', symbolSize: 16, itemStyle: { color: '#f0f9ff', borderColor: '#1971c2' }, label: { fontSize: 14, color: '#1971c2' }, detail: { tags: ['关键'], desc: '安装在导轨拖板上，与微调手轮联动，每转一格移动0.0001mm。' } },
+                            { name: '读数系统', id: 's5', symbolSize: 17, itemStyle: { color: '#f0f9ff', borderColor: '#1971c2', borderWidth: 1.8 }, label: { fontSize: 14, color: '#1971c2' }, detail: { tags: ['操作关键'], desc: '主尺(mm)+粗调窗口(0.01mm)+微调手轮(0.0001mm，估读到10⁻⁵mm)。' } },
+                            { name: '扩束器', id: 's6', symbolSize: 15, itemStyle: { color: '#f0f9ff', borderColor: '#1971c2' }, label: { fontSize: 14, color: '#1971c2' }, detail: { tags: ['辅助元件'], desc: '粗调后放入，将细光束扩展为面光源，使条纹均匀明亮。' } },
+                        ],
+                    },
+                    {
+                        name: '实验操作',
+                        id: 'operation',
+                        symbolSize: 32,
+                        itemStyle: { color: '#fff9db', borderColor: '#e6a700', borderWidth: 4 },
+                        label: { color: '#8b6f00', fontSize: 18, fontWeight: 'bold' },
+                        detail: { tags: ['重点'], desc: '<strong>实验操作</strong>是本实验的重点。<br>🔧 口诀：先粗后细，单向转动，盯住中心。<br>① 光路等高 ② 粗调光斑重合 ③ 精调出条纹 ④ 消除空程差 ⑤ 数环测量（每50环记录一次）。<br>⚠️ 雷区：手轮反转、眼睛跟条纹跑、环境振动。' },
+                        collapsed: false,
+                        children: [
+                            { name: '光路等高', id: 'o1', symbolSize: 15, itemStyle: { color: '#fff9db', borderColor: '#e6a700' }, label: { fontSize: 14, color: '#8b6f00' }, detail: { tags: ['准备'], desc: '调节激光器高度与俯仰，使光束与导轨平行且等高。' } },
+                            { name: '粗调光斑重合', id: 'o2', symbolSize: 16, itemStyle: { color: '#fff9db', borderColor: '#e6a700', borderWidth: 1.8 }, label: { fontSize: 14, color: '#8b6f00' }, detail: { tags: ['关键'], desc: '调节M1、M2背后螺丝，使两反射光斑完全重合，重合度越高越容易出条纹。' } },
+                            { name: '精调出条纹', id: 'o3', symbolSize: 16, itemStyle: { color: '#fff9db', borderColor: '#e6a700', borderWidth: 1.8 }, label: { fontSize: 14, color: '#8b6f00' }, detail: { tags: ['关键'], desc: '放入扩束器，微调M2拉簧螺丝，直至出现清晰的同心圆环并居中。' } },
+                            { name: '消除空程差', id: 'o4', symbolSize: 18, itemStyle: { color: '#fff9db', borderColor: '#e6a700', borderWidth: 2.5 }, label: { fontSize: 14, color: '#8b6f00' }, detail: { tags: ['最重要'], desc: '⚠️ 单向转动微调手轮，测量前多转几圈消除间隙，测量中绝对不可反转！' } },
+                            { name: '数环测量', id: 'o5', symbolSize: 17, itemStyle: { color: '#fff9db', borderColor: '#e6a700', borderWidth: 2 }, label: { fontSize: 14, color: '#8b6f00' }, detail: { tags: ['测量核心'], desc: '盯住中心，默数吐出/吞入环数，每50环记录一次读数，连续6-8组。' } },
+                        ],
+                    },
+                    {
+                        name: '数据处理',
+                        id: 'data-process',
+                        symbolSize: 28,
+                        itemStyle: { color: '#f0fdf0', borderColor: '#2f9e44', borderWidth: 2.5 },
+                        label: { color: '#2b8a3e', fontSize: 18, fontWeight: 'bold' },
+                        detail: { tags: ['数据分析'], desc: '<strong>数据处理</strong>：逐差法或最小二乘法，公式λ=2Δd/Δk，标准值632.8nm。' },
+                        collapsed: false,
+                        children: [
+                            { name: '逐差法', id: 'd1', symbolSize: 17, itemStyle: { color: '#f0fdf0', borderColor: '#2f9e44', borderWidth: 1.8 }, label: { fontSize: 14, color: '#2b8a3e' }, detail: { tags: ['传统方法'], desc: '分前后两组对应相减，求平均位移，可消除线性漂移。' } },
+                            { name: '最小二乘法', id: 'd2', symbolSize: 18, itemStyle: { color: '#f0fdf0', borderColor: '#2f9e44', borderWidth: 2.2 }, label: { fontSize: 14, color: '#2b8a3e' }, detail: { tags: ['推荐方法'], desc: '线性拟合Δd~Δk，斜率=λ/2，精度更高，可用Origin/Python实现。' } },
+                            { name: '相对误差', id: 'd3', symbolSize: 15, itemStyle: { color: '#f0fdf0', borderColor: '#2f9e44' }, label: { fontSize: 14, color: '#2b8a3e' }, detail: { tags: ['准确度'], desc: '|测量值-标准值|/标准值×100%，评价准确度。' } },
+                            { name: '相对不确定度', id: 'd4', symbolSize: 15, itemStyle: { color: '#f0fdf0', borderColor: '#2f9e44' }, label: { fontSize: 14, color: '#2b8a3e' }, detail: { tags: ['精密度'], desc: '合成不确定度/测量值×100%，评价可信度。' } },
+                        ],
+                    },
+                    {
+                        name: '误差分析',
+                        id: 'error-analysis',
+                        symbolSize: 27,
+                        itemStyle: { color: '#fff4e6', borderColor: '#e8590c', borderWidth: 2.5 },
+                        label: { color: '#d9480f', fontSize: 18, fontWeight: 'bold' },
+                        detail: { tags: ['误差溯源'], desc: '主要误差：空程差、条纹过密、反射镜不平行。' },
+                        collapsed: false,
+                        children: [
+                            { name: '空程差', id: 'e1', symbolSize: 18, itemStyle: { color: '#fff4e6', borderColor: '#e8590c', borderWidth: 2.5 }, label: { fontSize: 14, color: '#d9480f' }, detail: { tags: ['最重要'], desc: '手轮与丝杆间隙，反转导致读数虚变。单向转动可消除。' } },
+                            { name: '条纹过密', id: 'e2', symbolSize: 16, itemStyle: { color: '#fff4e6', borderColor: '#e8590c' }, label: { fontSize: 14, color: '#d9480f' }, detail: { tags: ['操作误差'], desc: 'd过大使条纹间距小，数环易出错。调粗动手轮减小d。' } },
+                            { name: '反射镜不平行', id: 'e3', symbolSize: 16, itemStyle: { color: '#fff4e6', borderColor: '#e8590c' }, label: { fontSize: 14, color: '#d9480f' }, detail: { tags: ['原理误差'], desc: 'M1与M2′不平行产生等厚条纹，套用等倾公式会引入误差。' } },
+                        ],
+                    },
+                    {
+                        name: '课程思政\n与应用拓展',
+                        id: 'ideology',
+                        symbolSize: 30,
+                        itemStyle: { color: '#f8f0ff', borderColor: '#7950f2', borderWidth: 3 },
+                        label: { color: '#5f3dc4', fontSize: 17, fontWeight: 'bold' },
+                        detail: { tags: ['思政', '前沿'], desc: '<strong>基础研究与大国重器</strong>：引力波探测、OCT等，均源于迈克尔逊干涉光路。' },
+                        collapsed: false,
+                        children: [
+                            { name: '迈克尔逊-莫雷实验', id: 'i1', symbolSize: 17, itemStyle: { color: '#f8f0ff', borderColor: '#7950f2', borderWidth: 1.8 }, label: { fontSize: 14, color: '#5f3dc4' }, detail: { tags: ['历史'], desc: '1881/1887年以太漂移实验零结果，揭示光速不变，推动相对论诞生。' } },
+                            { name: '引力波探测LIGO', id: 'i2', symbolSize: 17, itemStyle: { color: '#f8f0ff', borderColor: '#7950f2', borderWidth: 1.8 }, label: { fontSize: 14, color: '#5f3dc4' }, detail: { tags: ['前沿'], desc: '臂长4km的巨型迈克尔逊干涉仪，2015年首次探测到引力波。' } },
+                            { name: '中国太极/天琴计划', id: 'i3', symbolSize: 18, itemStyle: { color: '#f8f0ff', borderColor: '#7950f2', borderWidth: 2.2 }, label: { fontSize: 14, color: '#5f3dc4' }, detail: { tags: ['科技强国'], desc: '太极计划2035年发射三颗卫星，构成300万km臂长干涉仪，探测毫赫兹引力波。' } },
+                            { name: '医学OCT', id: 'i4', symbolSize: 16, itemStyle: { color: '#f8f0ff', borderColor: '#7950f2', borderWidth: 1.5 }, label: { fontSize: 14, color: '#5f3dc4' }, detail: { tags: ['科学向善'], desc: '光学相干断层扫描，核心为迈克尔逊干涉仪，用于眼科视网膜成像。' } },
+                        ],
+                    },
+                ],
+            };
+
+            const myChart = echarts.init(chartDom, null, { renderer: 'canvas' });
+            myChart.setOption({ backgroundColor: '#ffffff' });
+
+            function buildOption(data) {
+                return {
+                    tooltip: { trigger: 'item', triggerOn: 'mousemove', backgroundColor: '#fff', borderColor: '#dee2e6', textStyle: { color: '#2c3e50', fontSize: 14 } },
+                    series: [{
+                        type: 'tree',
+                        data: [data],
+                        layout: 'orthogonal',
+                        orient: 'LR',
+                        symbol: 'circle',
+                        roam: true,
+                        draggable: true,
+                        initialTreeDepth: 2,
+                        nodeWidth: 50,
+                        nodeHeight: 40,
+                        scaleLimit: { min: 0.4, max: 3 },
+                        left: '5%',
+                        right: '30%',
+                        top: '5%',
+                        bottom: '5%',
+                        label: { position: 'right', verticalAlign: 'middle', align: 'left', fontSize: 15, color: '#2c3e50' },
+                        leaves: { label: { position: 'right', verticalAlign: 'middle', align: 'left', fontSize: 15 } },
+                        expandAndCollapse: true,
+                        animationDuration: 550,
+                        lineStyle: { color: '#adb5bd', curveness: 0.5, width: 1.2 },
+                        emphasis: {
+                            focus: 'descendant',
+                            lineStyle: { color: '#1971c2', width: 2.5 },
+                            label: { fontWeight: 'bold', fontSize: 17, color: '#1e293b' },
+                        },
+                    }],
+                };
+            }
+
+            const detailMap = {};
+            function collectDetails(node) {
+                if (node.id && node.detail) detailMap[node.id] = node.detail;
+                if (node.children) node.children.forEach(collectDetails);
+            }
+            collectDetails(data);
+
+            myChart.setOption(buildOption(data));
+
+            myChart.on('click', function(params) {
+                if (params.data && params.data.id && detailMap[params.data.id]) {
+                    const detail = detailMap[params.data.id];
+                    const tags = detail.tags || [];
+                    const desc = detail.desc || '暂无描述';
+                    let tagHTML = '';
+                    if (tags.includes('难点')) tagHTML += '<span class="tag tag-difficulty">难点</span>';
+                    if (tags.includes('重点')) tagHTML += '<span class="tag tag-key">重点</span>';
+                    if (tags.includes('核心公式')) tagHTML += '<span class="tag tag-formula">核心公式</span>';
+                    if (tags.includes('思政')) tagHTML += '<span class="tag tag-science">课程思政</span>';
+                    if (tags.includes('前沿应用')) tagHTML += '<span class="tag tag-science">前沿拓展</span>';
+                    if (tags.includes('操作关键')) tagHTML += '<span class="tag tag-key">操作要点</span>';
+                    if (tags.includes('最重要')) tagHTML += '<span class="tag tag-difficulty">⚠ 雷区</span>';
+                    if (tags.includes('科技强国')) tagHTML += '<span class="tag tag-science">🇨🇳 科技强国</span>';
+                    if (tagHTML === '') tagHTML = tags.map(t => '<span class="tag">' + t + '</span>').join('');
+                    tagContainer.innerHTML = tagHTML || '<span class="tag">知识节点</span>';
+                    descContent.innerHTML = desc;
+
+                    if (!panelVisible) {
+                        panelVisible = true;
+                        infoPanel.classList.remove('hidden');
+                        toggleBtn.classList.remove('shifted');
+                        toggleBtn.textContent = '✕';
+                        setTimeout(() => myChart.resize(), 400);
+                    }
+                }
+            });
+
+            window.addEventListener('resize', () => myChart.resize());
+            window.addEventListener('keydown', (e) => {
+                if (['r','f','0'].includes(e.key.toLowerCase())) myChart.dispatchAction({ type: 'restore' });
+                if (e.key.toLowerCase() === 't') toggleBtn.click();
+            });
+        })();
+    </script>
+</body>
+</html>
